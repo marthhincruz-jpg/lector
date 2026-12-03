@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#f6f0e4">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Lector</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-theme="papel">
+
+<!-- Biblioteca -->
+<section id="library" class="screen">
+  <header class="lib-head">
+    <div>
+      <p class="eyebrow">Mi biblioteca</p>
+      <h1>Para el viaje</h1>
+    </div>
+    <div class="lib-actions">
+      <button id="btnPhrases" class="btn">Mis frases</button>
+      <button id="btnFree" class="btn">Libros gratis</button>
+      <label class="btn primary">
+        <input id="fileInput" type="file" accept=".epub,application/epub+zip" multiple hidden>
+        Añadir libro
+      </label>
+    </div>
+  </header>
+
+  <div id="continue" class="wrap"></div>
+
+  <div id="shelfWrap" class="wrap" hidden>
+    <h3 class="section-title">Todos los libros</h3>
+    <div id="shelf" class="shelf"></div>
+  </div>
+
+  <div id="empty" class="empty wrap" hidden>
+    <svg viewBox="0 0 120 80" aria-hidden="true"><path d="M60 18c-12-8-30-10-46-6v56c16-4 34-2 46 6 12-8 30-10 46-6V12c-16-4-34-2-46 6z"/><path d="M60 18v56"/></svg>
+    <h2>Tu biblioteca está vacía</h2>
+    <p>Busca clásicos gratis o añade tus propios libros en formato EPUB. Una vez dentro, se leen sin internet.</p>
+    <button class="btn primary" id="btnFree2">Buscar libros gratis</button>
+  </div>
+</section>
+
+<!-- Lector -->
+<section id="reader" class="screen" hidden>
+  <div id="book" class="book"></div>
+  <div id="dim" class="dim"></div>
+
+  <div class="bar top">
+    <button class="icon-btn" id="btnBack" aria-label="Volver a la biblioteca">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="title" id="rTitle"></div>
+    <button class="icon-btn" id="btnNotes" aria-label="Mis frases de este libro">
+      <svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+    </button>
+    <button class="icon-btn" id="btnToc" aria-label="Índice">
+      <svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>
+    </button>
+    <button class="icon-btn" id="btnSettings" aria-label="Ajustes de lectura">
+      <svg viewBox="0 0 24 24"><path d="M3 19l5-14 5 14M5 14h6M15 19l3-8 3 8M16 16.5h4"/></svg>
+    </button>
+  </div>
+
+  <div class="bar bottom">
+    <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Ir a otra parte del libro">
+    <div class="prog-row"><span id="rChap"></span><button id="rPct" class="link-btn" aria-label="Ir a una página"></button></div>
+  </div>
+
+  <div id="selbar" class="selbar" hidden>
+    <button data-act="hl"><span class="sw"></span>Subrayar</button>
+    <button data-act="note">Nota</button>
+    <button data-act="copy">Copiar</button>
+  </div>
+</section>
+
+<div id="sheet" class="sheet" hidden><div id="sheetCard" class="sheet-card" role="dialog"></div></div>
+<div id="toast" class="toast" role="status"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
