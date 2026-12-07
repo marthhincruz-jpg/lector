@@ -1,5 +1,5 @@
 /* Guarda la app en el dispositivo para que funcione sin internet. */
-const V = 'lector-v9';
+const V = 'lector-v10';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

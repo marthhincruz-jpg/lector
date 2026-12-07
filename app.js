@@ -568,6 +568,7 @@ async function jump(chap, spec = {}) {
   R.chap = chap; R.page = L.page; R.pages = n;
   updateUI();
   saveProgress();
+  prefetchAhead();
 }
 
 function target(dir) {
@@ -614,6 +615,23 @@ async function finish(dir, t, complete, from = 0) {
     saveProgress();
   }
   resetZ();
+  prefetchAhead();
+}
+
+// Deja armada la página siguiente debajo de la actual, para que el próximo giro empiece al instante.
+let aheadT;
+function prefetchAhead() {
+  clearTimeout(aheadT);
+  aheadT = setTimeout(async () => {
+    if (!R.book || R.busy || drag) return;
+    const t = target(1);
+    if (!t) return;
+    R.busy = true;
+    try {
+      await fillLayer(R.back, t.c);
+      showPage(R.back, t.p < 0 ? pagesOf(R.back) - 1 : t.p);
+    } finally { R.busy = false; }
+  }, 250);
 }
 
 async function turn(dir) {

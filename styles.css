@@ -88,7 +88,7 @@ h1 { margin: 0; font-family: var(--serif); font-weight: 600; font-size: clamp(32
 #reader { background: var(--bg); }
 .book { position: absolute; inset: 0; perspective: 4200px; perspective-origin: 50% 50%; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; }
 .layer {
-  position: absolute; inset: 0; transform-origin: left center; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 0 24px rgba(0,0,0,.16);
+  position: absolute; inset: 0; transform-origin: left center; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 0 24px rgba(0,0,0,.16); will-change: transform;
   background-color: var(--paper);
   background-image: radial-gradient(ellipse 85% 75% at 55% 48%, transparent 55%, var(--vignette) 100%);
 }
