@@ -239,7 +239,7 @@ async function openEpub(blob) {
   }
 
   const cache = new Map();
-  async function chapter(i) {
+  async function spineChapter(i) {
     if (cache.has(i)) return cache.get(i);
     const item = spine[i];
     const src = (await zip.text(item.href)) || '';
@@ -276,21 +276,109 @@ async function openEpub(blob) {
       if (t.hash) a.dataset.hash = t.hash;
     }
     cache.set(i, root);
-    if (cache.size > 6) cache.delete(cache.keys().next().value);
+    if (cache.size > 2) cache.delete(cache.keys().next().value);
     return root;
   }
 
-  return {
+  /* Secciones: los capítulos largos se parten en trozos cortos (unas 6–8 páginas) para que
+     la tablet nunca tenga que acomodar un capítulo entero de 100 páginas en memoria. */
+  const book = {
     zip, title, author: firstText(opf, 'creator'), spine, weights, cum, total, spineIdx, toc, chapTitles,
-    coverPath: cover?.href || null, url, chapter,
-    close() { for (const u of urls.values()) if (u) URL.revokeObjectURL(u); urls.clear(); cache.clear(); },
+    coverPath: cover?.href || null, url, chapter: spineChapter, sections: null,
+    close() { for (const u of urls.values()) if (u) URL.revokeObjectURL(u); urls.clear(); cache.clear(); partsCache.clear(); },
   };
+  const partsCache = new Map();
+
+  book.prepare = async function prepare() {
+    if (book.sections) return;
+    const key = 'lector.plan2.' + title + '|' + total;
+    let plan = null;
+    try { plan = JSON.parse(localStorage.getItem(key) || 'null'); } catch {}
+    if (!plan || plan.length !== spine.length) {
+      plan = [];
+      for (const item of spine) {
+        const src = (await zip.text(item.href)) || '';
+        let doc = new DOMParser().parseFromString(src, 'application/xhtml+xml');
+        if (doc.getElementsByTagName('parsererror').length || !doc.body) doc = new DOMParser().parseFromString(src, 'text/html');
+        const body = doc.body || doc.documentElement;
+        const len = (body.textContent || '').length;
+        const blocks = blockNodes(containerOf(body)).length;
+        plan.push({ len: Math.max(1, len), parts: clamp(Math.round(len / SECTION_CHARS), 1, Math.max(1, blocks)) });
+        await sleep(0);
+      }
+      try { localStorage.setItem(key, JSON.stringify(plan)); } catch {}
+    }
+    const sections = [], firstOf = [];
+    plan.forEach((p, i) => {
+      firstOf[i] = sections.length;
+      for (let k = 0; k < p.parts; k++) sections.push({ href: spine[i].href, spine: i, part: k, parts: p.parts, w: p.len / p.parts });
+    });
+    const w = sections.map(s => s.w), c = [];
+    w.reduce((a, x, i) => ((c[i] = a), a + x), 0);
+    book.sections = sections;
+    book.spine = sections;
+    book.weights = w;
+    book.cum = c;
+    book.total = w.reduce((a, b) => a + b, 0);
+    book.firstOf = firstOf;
+    book.spineIdx = new Map(spine.map((it, i) => [it.href, firstOf[i]]));
+    book.toc = toc.map(t => ({ ...t, idx: firstOf[t.idx] }));
+    book.chapTitles = sections.map(s => chapTitles[s.spine]);
+    book.chapter = async function section(si) {
+      const s = sections[si];
+      if (!partsCache.has(s.spine)) {
+        partsCache.set(s.spine, splitParts(await spineChapter(s.spine), s.parts));
+        if (partsCache.size > 2) partsCache.delete(partsCache.keys().next().value);
+      }
+      return partsCache.get(s.spine)[s.part];
+    };
+  };
+  return book;
+}
+
+const SECTION_CHARS = 14000;
+// El contenedor real de los párrafos: se baja por los envoltorios que tienen un solo hijo.
+function containerOf(root) {
+  let c = root;
+  for (;;) {
+    const kids = [...c.children];
+    const text = [...c.childNodes].some(n => n.nodeType === 3 && n.data.trim());
+    if (kids.length === 1 && !text && kids[0].children.length > 0) c = kids[0];
+    else return c;
+  }
+}
+const blockNodes = c => [...c.childNodes].filter(n => n.nodeType === 1 || (n.nodeType === 3 && n.data.trim()));
+function splitParts(root, n) {
+  if (n <= 1) return [root];
+  const cont = containerOf(root);
+  const nodes = blockNodes(cont);
+  const lens = nodes.map(x => (x.textContent || '').length + 40);
+  const goal = lens.reduce((a, b) => a + b, 0) / n;
+  const groups = [[]];
+  let acc = 0;
+  nodes.forEach((x, i) => {
+    if (acc >= goal * groups.length && groups.length < n && groups[groups.length - 1].length) groups.push([]);
+    groups[groups.length - 1].push(x);
+    acc += lens[i];
+  });
+  while (groups.length < n) groups.push([]);
+  return groups.map(g => {
+    const part = h('div', { class: 'chapter' });
+    const holder = cont === root ? part : part.appendChild(cont.cloneNode(false));
+    for (const x of g) holder.appendChild(x.cloneNode(true));
+    return part;
+  });
 }
 
 /* ---------- Motor de lectura ---------- */
 const bookEl = $('#book');
 const readerEl = $('#reader');
-const R = { book: null, id: null, chap: 0, page: 0, pages: 1, busy: false, stride: 600, pc: new Map(), front: null, back: null, notes: [], counts: null, meta: null };
+const R = { book: null, id: null, chap: 0, page: 0, pages: 1, busy: false, stride: 600, pc: new Map(), front: null, back: null, notes: [], counts: null, meta: null, secTitle: new Map() };
+// Título que se muestra arriba: el encabezado de la sección, o el último visto antes.
+function sectionTitle(i) {
+  for (let k = i; k >= 0 && k > i - 40; k--) if (R.secTitle.has(k)) return R.secTitle.get(k);
+  return R.book.chapTitles[i] || R.book.title;
+}
 const hasSelection = () => { const s = window.getSelection(); return !!(s && !s.isCollapsed && s.toString().trim()); };
 
 function makeLayer() {
@@ -341,7 +429,9 @@ async function fillLayer(L, chap) {
   L.flow.replaceChildren(node, h('span', { class: 'end' }));
   for (const n of R.notes) if (n.chap === chap) applyHl(node, n);
   L.chap = chap;
-  L.head.textContent = R.book.chapTitles[chap] || R.book.title;
+  const hd = node.querySelector && node.querySelector('h1,h2,h3');
+  if (hd && hd.textContent.trim()) R.secTitle.set(chap, hd.textContent.trim().replace(/\s+/g, ' '));
+  L.head.textContent = sectionTitle(chap);
   const imgs = [...L.flow.querySelectorAll('img')].filter(i => !i.complete);
   if (imgs.length) await Promise.race([Promise.all(imgs.map(i => new Promise(r => { i.onload = i.onerror = r; }))), sleep(1500)]);
 }
@@ -393,7 +483,7 @@ function locatePage(n) {
 let measureToken = 0;
 async function startMeasure() {
   const token = ++measureToken, id = R.id, sig = layoutSig();
-  const key = 'lector.paginas.' + id;
+  const key = 'lector.paginas2.' + id;
   try {
     const saved = JSON.parse(localStorage.getItem(key) || 'null');
     if (saved && saved.sig === sig && saved.counts.length === R.book.spine.length) { R.counts = saved.counts; refreshPageInfo(); return; }
@@ -413,7 +503,7 @@ async function startMeasure() {
         M.flow.replaceChildren();
         M.chap = -1;
       }
-      await sleep(40);
+      await sleep(150);
     }
     try { localStorage.setItem(key, JSON.stringify({ sig, counts: R.counts })); } catch {}
     refreshPageInfo();
@@ -593,10 +683,21 @@ function tap(e) {
   else toggleUI(true);
 }
 
+// Un ancla puede caer en cualquier sección del mismo capítulo: se busca en cuál está.
+async function sectionFor(idx, hash) {
+  if (!hash) return idx;
+  const href = R.book.sections[idx]?.href;
+  for (let s = idx; s < R.book.sections.length && R.book.sections[s].href === href; s++) {
+    const frag = await R.book.chapter(s);
+    if (frag.querySelector('#' + CSS.escape(hash)) || frag.querySelector(`[name="${CSS.escape(hash)}"]`)) return s;
+  }
+  return idx;
+}
+
 function followLink(a) {
   if (a.dataset.ext) { window.open(a.dataset.ext, '_blank', 'noopener'); return; }
   const idx = R.book.spineIdx.get(a.dataset.target);
-  if (idx != null) jump(idx, { hash: a.dataset.hash });
+  if (idx != null) sectionFor(idx, a.dataset.hash).then(s => jump(s, { hash: a.dataset.hash }));
 }
 
 document.addEventListener('keydown', e => {
@@ -614,7 +715,7 @@ function updateUI() {
   const pct = pctAt(R.chap, R.page, R.pages);
   const g = globalPage(R.chap, R.page);
   $('#seek').value = g ? Math.round((g.n - 1) / Math.max(1, g.total - 1) * 1000) : Math.round(pct * 1000);
-  $('#rChap').textContent = R.book.chapTitles[R.chap] || '';
+  $('#rChap').textContent = sectionTitle(R.chap);
   $('#rPct').textContent = g ? `Pág. ${g.n.toLocaleString('es')} de ${g.total.toLocaleString('es')} ›` : `${Math.round(pct * 100)}% · Ir a… ›`;
 }
 
@@ -717,7 +818,7 @@ async function flushProgress() {
   pending = null;
   if (!p) return;
   try {
-    await DB.put('progress', { chap: p.chap, frac: p.frac }, p.id);
+    await DB.put('progress', { chap: p.chap, frac: p.frac, v: 2 }, p.id);
     const m = await DB.get('meta', p.id);
     if (m) { m.pct = p.pct; m.opened = Date.now(); await DB.put('meta', m); }
   } catch (e) { console.error(e); }
@@ -740,6 +841,8 @@ async function openBook(id, goal) {
     const [blob, meta] = await Promise.all([DB.get('files', id), DB.get('meta', id)]);
     if (!blob) throw new Error('Archivo no encontrado');
     R.book = await openEpub(blob);
+    await R.book.prepare();
+    R.secTitle = new Map();
     R.id = id;
     R.meta = meta;
     R.counts = null;
@@ -751,12 +854,14 @@ async function openBook(id, goal) {
     for (const L of [R.front, R.back]) { L.chap = -1; L.flow.replaceChildren(); }
     resetZ();
     layout();
-    const pr = (await DB.get('progress', id)) || { chap: 0, frac: 0 };
+    let pr = await DB.get('progress', id);
+    if (!pr || pr.v !== 2) pr = { chap: 0, frac: 0 }; // progreso guardado con el formato anterior
     R.busy = true;
     try { await (goal ? jump(goal.chap, goal.spec) : jump(pr.chap, { frac: pr.frac })); } finally { R.busy = false; }
     history.pushState({ reading: id }, '');
     keepAwake();
-    startMeasure();
+    // Las páginas se cuentan un rato después, para no competir con la apertura del libro.
+    setTimeout(() => { if (R.id === id && R.book) startMeasure(); }, 2500);
   } catch (e) {
     console.error(e);
     R.book?.close();
@@ -811,7 +916,7 @@ $('#btnToc').addEventListener('click', () => openSheet(c => {
         closeSheet(); toggleUI(false);
         if (R.busy) return;
         R.busy = true;
-        try { await jump(t.idx, { hash: t.hash }); } finally { R.busy = false; }
+        try { await jump(await sectionFor(t.idx, t.hash), { hash: t.hash }); } finally { R.busy = false; }
       },
     }, t.label))));
   setTimeout(() => $('.toc .cur', c)?.scrollIntoView({ block: 'center' }), 30);
@@ -1190,6 +1295,25 @@ async function renderLibrary() {
 }
 
 /* ---------- Inicio ---------- */
+// Textura de papel hecha una sola vez como imagen chica (mucho más liviana que un filtro SVG).
+(function paperTextures() {
+  try {
+    const g = document.createElement('canvas'); g.width = g.height = 160;
+    const gx = g.getContext('2d'), img = gx.createImageData(160, 160);
+    for (let i = 0; i < img.data.length; i += 4) { img.data[i] = 82; img.data[i + 1] = 64; img.data[i + 2] = 40; img.data[i + 3] = Math.random() * 34; }
+    gx.putImageData(img, 0, 0);
+    const f = document.createElement('canvas'); f.width = f.height = 320;
+    const fx = f.getContext('2d');
+    for (let k = 0; k < 160; k++) {
+      fx.fillStyle = `rgba(110,85,50,${(Math.random() * 0.05).toFixed(3)})`;
+      fx.beginPath();
+      fx.ellipse(Math.random() * 320, Math.random() * 320, 20 + Math.random() * 90, 2 + Math.random() * 6, (Math.random() - 0.5) * 0.4, 0, Math.PI * 2);
+      fx.fill();
+    }
+    document.body.style.setProperty('--grain', `url(${g.toDataURL('image/png')})`);
+    document.body.style.setProperty('--fibers', `url(${f.toDataURL('image/png')})`);
+  } catch {}
+})();
 applyTheme();
 if (!('DecompressionStream' in window)) toast('Actualiza Chrome para poder abrir libros.', 6000);
 navigator.storage?.persist?.();

@@ -88,20 +88,18 @@ h1 { margin: 0; font-family: var(--serif); font-weight: 600; font-size: clamp(32
 #reader { background: var(--bg); }
 .book { position: absolute; inset: 0; perspective: 4200px; perspective-origin: 50% 50%; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; }
 .layer {
-  position: absolute; inset: 0; transform-origin: left center; backface-visibility: hidden; -webkit-backface-visibility: hidden; will-change: transform; box-shadow: 0 0 40px rgba(0,0,0,.18);
+  position: absolute; inset: 0; transform-origin: left center; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 0 24px rgba(0,0,0,.16);
   background-color: var(--paper);
   background-image: radial-gradient(ellipse 85% 75% at 55% 48%, transparent 55%, var(--vignette) 100%);
 }
 /* Textura del papel, con intensidad ajustable (--tex: 0 a 1) */
-.tex { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: var(--tex, 1); background-image: var(--grain), var(--fibers); background-size: 240px 240px, 600px 600px; }
+.tex { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: var(--tex, 1); background-image: var(--grain), var(--fibers); background-size: 160px 160px, 320px 320px; }
 body[data-theme="noche"] .tex { display: none; }
 /* Lomo del libro: sombra que se curva hacia la encuadernación */
 .layer::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 64px; background: linear-gradient(90deg, var(--spine), rgba(0,0,0,.05) 35%, rgba(255,255,255,.06) 60%, transparent); pointer-events: none; z-index: 3; }
 /* Canto de las hojas apiladas a la derecha */
 .layer::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 7px; background: repeating-linear-gradient(90deg, rgba(80,60,30,.10) 0 1px, transparent 1px 2.5px), linear-gradient(90deg, transparent, rgba(60,40,20,.10)); pointer-events: none; z-index: 3; }
 body[data-theme="noche"] .layer::after { background: linear-gradient(90deg, transparent, rgba(0,0,0,.4)); }
-.flow { text-shadow: 0 0 .4px rgba(40, 30, 20, .35); }
-body[data-theme="noche"] .flow { text-shadow: none; }
 /* Atenuador: oscurece la página por encima del brillo mínimo de la pantalla */
 .dim { position: absolute; inset: 0; background: #1c1206; opacity: 0; pointer-events: none; z-index: 6; transition: opacity .2s; }
 .shade { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 4; background: linear-gradient(90deg, rgba(0,0,0,.35), rgba(0,0,0,.08) 35%, rgba(255,255,255,.10) 80%, rgba(0,0,0,.28)); }
