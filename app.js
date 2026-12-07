@@ -29,7 +29,7 @@ function toast(msg, ms = 2600) {
 }
 
 /* ---------- Ajustes ---------- */
-const DEF = { theme: 'papel', fs: 20, font: 'serif', lh: 1.6, margin: 'm', lang: 'es', dim: 0, tex: 1 };
+const DEF = { theme: 'papel', fs: 20, font: 'serif', lh: 1.6, margin: 'm', lang: 'es', dim: 0, tex: 1, turn: 'hoja' };
 let S = { ...DEF };
 try { S = { ...DEF, ...JSON.parse(localStorage.getItem('lector.settings') || '{}') }; } catch {}
 function saveSettings() { try { localStorage.setItem('lector.settings', JSON.stringify(S)); } catch {} }
@@ -585,7 +585,7 @@ async function prepare(dir) {
   await fillLayer(L, t.c);
   const n = pagesOf(L);
   showPage(L, t.p < 0 ? n - 1 : t.p);
-  if (dir < 0) { L.el.style.transition = 'none'; L.el.style.transform = 'rotateY(-100deg)'; L.el.style.zIndex = 3; }
+  if (dir < 0) { L.el.style.transition = 'none'; L.el.style.transform = S.turn === 'hoja' ? 'rotateY(-100deg)' : 'translateX(-100%)'; L.el.style.zIndex = 3; }
   void L.el.offsetWidth;
   return { c: t.c, p: L.page, n };
 }
@@ -594,14 +594,20 @@ async function prepare(dir) {
 function setProgress(dir, prog) {
   const turning = dir > 0 ? R.front : R.back, under = dir > 0 ? R.back : R.front;
   const lift = dir > 0 ? prog : 1 - prog;
-  turning.el.style.transform = `rotateY(${-100 * lift}deg)`;
-  turning.shade.style.opacity = (Math.sin(lift * Math.PI / 2) * 0.7).toFixed(3);
-  under.shade.style.opacity = ((1 - lift) * 0.35 * (lift > 0 ? 1 : 0)).toFixed(3);
+  if (S.turn === 'hoja') {
+    turning.el.style.transform = `rotateY(${-100 * lift}deg)`;
+    turning.shade.style.opacity = (Math.sin(lift * Math.PI / 2) * 0.7).toFixed(3);
+    under.shade.style.opacity = ((1 - lift) * 0.35 * (lift > 0 ? 1 : 0)).toFixed(3);
+  } else {
+    // Deslizar (o instantáneo): la hoja se corre hacia la izquierda, sin 3D ni sombras.
+    turning.el.style.transform = `translateX(${(-100 * lift).toFixed(2)}%)`;
+  }
 }
 
 async function finish(dir, t, complete, from = 0) {
   const to = complete ? 1 : 0;
-  const dur = Math.round(Math.max(140, 520 * Math.abs(to - from)));
+  const base = S.turn === 'nada' ? 0 : S.turn === 'deslizar' ? 300 : 520;
+  const dur = base ? Math.round(Math.max(120, base * Math.abs(to - from))) : 0;
   for (const L of [R.front, R.back]) {
     L.el.style.transition = `transform ${dur}ms cubic-bezier(.32,.62,.28,1)`;
     L.shade.style.transition = `opacity ${dur}ms ease`;
@@ -978,6 +984,7 @@ function settingsSheet() {
         h('button', { onclick: () => setOpt('fs', Math.max(14, S.fs - 1)), 'aria-label': 'Letra más pequeña' }, 'A'),
         h('output', {}, String(S.fs)),
         h('button', { onclick: () => setOpt('fs', Math.min(34, S.fs + 1)), 'aria-label': 'Letra más grande' }, 'A'))),
+    h('div', { class: 'row' }, h('label', {}, 'Pasar página'), seg('turn', [['hoja', 'Hoja'], ['deslizar', 'Deslizar'], ['nada', 'Instantáneo']])),
     h('div', { class: 'row' }, h('label', {}, 'Tipo de letra'), seg('font', [['serif', 'Literata'], ['sans', 'Inter']])),
     h('div', { class: 'row' }, h('label', {}, 'Interlineado'), seg('lh', [[1.4, 'Compacto'], [1.6, 'Normal'], [1.85, 'Amplio']])),
     h('div', { class: 'row' }, h('label', {}, 'Márgenes'), seg('margin', [['s', 'Estrechos'], ['m', 'Normales'], ['l', 'Anchos']])),
@@ -1323,9 +1330,9 @@ async function renderLibrary() {
     const f = document.createElement('canvas'); f.width = f.height = 320;
     const fx = f.getContext('2d');
     for (let k = 0; k < 160; k++) {
-      fx.fillStyle = `rgba(110,85,50,${(Math.random() * 0.05).toFixed(3)})`;
+      fx.fillStyle = `rgba(110,85,50,${(Math.random() * 0.022).toFixed(3)})`;
       fx.beginPath();
-      fx.ellipse(Math.random() * 320, Math.random() * 320, 20 + Math.random() * 90, 2 + Math.random() * 6, (Math.random() - 0.5) * 0.4, 0, Math.PI * 2);
+      fx.ellipse(Math.random() * 320, Math.random() * 320, 14 + Math.random() * 40, 3 + Math.random() * 8, (Math.random() - 0.5) * 0.4, 0, Math.PI * 2);
       fx.fill();
     }
     document.body.style.setProperty('--grain', `url(${g.toDataURL('image/png')})`);
